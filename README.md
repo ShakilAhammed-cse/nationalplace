@@ -23,7 +23,7 @@ Shob variable er naam `.env.example` e ache. Vercel e bosabe: Project > Settings
 2. **Neon**: neon.tech e project khulun, region Singapore (`vercel.json` e tokhon `sin1`; ekhonkar database Ohio te, tai `cle1`). Connect theke pooled connection string niye `DATABASE_URL` e din.
 3. **Cloudflare R2**
    - R2 te ekta bucket banan, naam ta `R2_BUCKET`.
-   - Bucket > Settings > Public access chalu korun (nijer domain hole bhalo, na hole r2.dev). Oi address `R2_PUBLIC_URL`.
+   - Bucket private thakbe, chobi site nijei dekhay. `R2_PUBLIC_URL` khali rakhun. Pore nijer domain bucket e jog korle sei address dite paren.
    - R2 > Manage API tokens > Object Read & Write token banan. Oikhan theke `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` ar `R2_ACCOUNT_ID`.
 4. **Steadfast**: merchant panel er API page theke `STEADFAST_API_KEY` ar `STEADFAST_SECRET_KEY`.
 5. **Admin**: live er jonno notun `ADMIN_PASSWORD` din. `SESSION_SECRET` banate:

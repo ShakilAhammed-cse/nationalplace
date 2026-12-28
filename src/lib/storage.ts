@@ -8,7 +8,7 @@ const localDir = () => path.join(process.cwd(), ".data", "uploads");
 export function r2Config() {
   const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_PUBLIC_URL } =
     process.env;
-  if (!R2_ACCOUNT_ID || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_BUCKET || !R2_PUBLIC_URL)
+  if (!R2_ACCOUNT_ID || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_BUCKET)
     return null;
   return {
     client: new AwsClient({
@@ -18,7 +18,7 @@ export function r2Config() {
       region: "auto",
     }),
     endpoint: `${process.env.R2_ENDPOINT || `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`}/${R2_BUCKET}`,
-    publicUrl: R2_PUBLIC_URL.replace(/\/$/, ""),
+    publicUrl: R2_PUBLIC_URL?.replace(/\/$/, ""),
   };
 }
 
@@ -36,7 +36,8 @@ export async function putImage(name: string, data: Uint8Array<ArrayBuffer>, type
       },
     });
     if (!res.ok) throw new Error(`R2 ${res.status}: ${(await res.text()).slice(0, 300)}`);
-    return `${r2.publicUrl}/products/${name}`;
+    // Without a public bucket address the site serves the picture itself, from /uploads
+    return r2.publicUrl ? `${r2.publicUrl}/products/${name}` : `/uploads/${name}`;
   }
   if (process.env.VERCEL) throw new Error("Cloudflare R2 is not set up.");
   await mkdir(localDir(), { recursive: true });
@@ -44,4 +45,14 @@ export async function putImage(name: string, data: Uint8Array<ArrayBuffer>, type
   return `/uploads/${name}`;
 }
 
-export const readLocalImage = (name: string) => readFile(path.join(localDir(), name));
+/** The picture's bytes, or null when there is no such picture */
+export async function readImage(name: string): Promise<BodyInit | null> {
+  const r2 = r2Config();
+  if (r2) {
+    const res = await r2.client.fetch(`${r2.endpoint}/products/${name}`);
+    if (res.ok) return res.body;
+    if (res.status !== 404) throw new Error(`R2 ${res.status}`);
+  }
+  if (process.env.VERCEL) return null;
+  return readFile(path.join(localDir(), name)).then((b) => new Uint8Array(b), () => null);
+}
