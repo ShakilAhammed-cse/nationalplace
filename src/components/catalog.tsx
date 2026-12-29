@@ -148,6 +148,8 @@ export function Catalog({ products }: { products: CardProduct[] }) {
     return list;
   }, [products, f.brand, f.model, f.sort, q]);
 
+  // What they searched for goes into the custom order form
+  const wanted = [f.brand, f.model || f.q.trim()].filter(Boolean).join(" ").slice(0, 120);
   const list = useRef<HTMLUListElement>(null);
   const tray = useRef<HTMLDivElement>(null);
   useListMotion(list, shown.map((p) => p.id).join());
@@ -174,7 +176,7 @@ export function Catalog({ products }: { products: CardProduct[] }) {
 
   return (
     <section id="tanks" aria-labelledby="tanks-title" className="bg-shell">
-      <div className="wrap pt-10 pb-16 md:pt-16 md:pb-24 lg:pt-10">
+      <div className="wrap pt-10 pb-4 md:pt-16 md:pb-6 lg:pt-10">
         <div className="flex items-center justify-between gap-4">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
             <h2 id="tanks-title" className="display text-3xl md:text-5xl">
@@ -215,13 +217,20 @@ export function Catalog({ products }: { products: CardProduct[] }) {
             {shown.map((p, i) => <li key={p.id}><ProductCard p={p} eager={i < 2} /></li>)}
           </ul>
         ) : (
-          <div className="mt-6 rounded-2xl border border-[#ebe4d8] bg-white px-5 py-12 text-center">
+          <div className="mt-6 rounded-2xl border border-[#ebe4d8] bg-white px-5 py-6 text-center">
             <p className="text-lg font-semibold">{products.length ? "এই খোঁজে কোনো ট্যাঙ্ক মেলেনি" : "ট্যাঙ্ক শিগগিরই যোগ হচ্ছে"}</p>
             {products.length > 0 && (
               <button className="mt-4 h-11 rounded-lg border border-ink px-5 font-medium" onClick={() => f.set({ brand: "", model: "", q: "" })}>সব ট্যাঙ্ক দেখুন</button>
             )}
           </div>
         )}
+        <div className="mt-3 rounded-2xl bg-sky p-5 md:mt-6 md:flex md:items-center md:justify-between md:gap-8 md:p-8">
+          <div>
+            <h3 className="text-xl font-semibold md:text-2xl">আপনার বাইকের ট্যাঙ্ক পাননি?</h3>
+            <p className="mt-1">কোন বাইকের ট্যাঙ্ক লাগবে লিখে দিন। আমরা খুঁজে দাম জানিয়ে ফোন করব।</p>
+          </div>
+          <Link href={wanted ? `/custom?bike=${encodeURIComponent(wanted)}` : "/custom"} className="plate mx-1 mt-4 flex h-13 shrink-0 items-center justify-center px-8 text-lg font-semibold hover:[--plate:var(--color-red-deep)] md:mt-0">কাস্টম অর্ডার দিন</Link>
+        </div>
       </div>
     </section>
   );

@@ -5,18 +5,28 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { getShopProducts, readSettings } from "@/lib/data";
-import { createOrder, OrderError } from "@/lib/orders";
+import { rememberOrder } from "@/lib/order-cookie";
+import { createOrder, OrderError, saleOf } from "@/lib/orders";
 import { allow, clientIp } from "@/lib/rate-limit";
 import { DISTRICTS, normalizePhone, toLatinDigits } from "@/lib/shop";
 
+const Name = z.string().trim().min(2, "আপনার নাম লিখুন").max(80, "নাম ৮০ অক্ষরের মধ্যে লিখুন");
+const Phone = z.string().transform((s, ctx) => {
+  const p = normalizePhone(s);
+  if (!p) ctx.addIssue({ code: "custom", message: "১১ সংখ্যার সঠিক মোবাইল নম্বর দিন, যেমন 01712345678" });
+  return p ?? "";
+});
+
+function fieldErrors(e: z.ZodError) {
+  const fields: Record<string, string> = {};
+  for (const i of e.issues) fields[String(i.path[0])] ??= i.message;
+  return fields;
+}
+
 const OrderInput = z.object({
   requestId: z.uuid(),
-  name: z.string().trim().min(2, "আপনার নাম লিখুন").max(80, "নাম ৮০ অক্ষরের মধ্যে লিখুন"),
-  phone: z.string().transform((s, ctx) => {
-    const p = normalizePhone(s);
-    if (!p) ctx.addIssue({ code: "custom", message: "১১ সংখ্যার সঠিক মোবাইল নম্বর দিন, যেমন 01712345678" });
-    return p ?? "";
-  }),
+  name: Name,
+  phone: Phone,
   district: z.string().refine((d) => DISTRICTS.includes(d), "জেলা বেছে নিন"),
   address: z
     .string()
@@ -32,16 +42,12 @@ const OrderInput = z.object({
 });
 
 export type PlaceOrderResult =
-  | { ok: true; token: string }
+  | { ok: true; sale: Awaited<ReturnType<typeof saleOf>> }
   | { ok: false; error?: string; fields?: Record<string, string> };
 
 export async function placeOrder(raw: unknown): Promise<PlaceOrderResult> {
   const r = OrderInput.safeParse(raw);
-  if (!r.success) {
-    const fields: Record<string, string> = {};
-    for (const i of r.error.issues) fields[String(i.path[0])] ??= i.message;
-    return { ok: false, fields };
-  }
+  if (!r.success) return { ok: false, fields: fieldErrors(r.error) };
   const d = r.data;
   // Many phones share one IP on mobile networks, so the IP limit is loose and the phone limit is tight.
   if (!(await allow(`order-ip:${await clientIp()}`, 40, 60)) || !(await allow(`order-phone:${d.phone}`, 6, 60 * 24)))
@@ -52,7 +58,8 @@ export async function placeOrder(raw: unknown): Promise<PlaceOrderResult> {
       await readSettings(),
     );
     updateTag("products");
-    return { ok: true, token };
+    await rememberOrder(token);
+    return { ok: true, sale: await saleOf(token) };
   } catch (e) {
     if (e instanceof OrderError) {
       updateTag("products");
@@ -60,6 +67,31 @@ export async function placeOrder(raw: unknown): Promise<PlaceOrderResult> {
     }
     console.error("placeOrder", e);
     return { ok: false, error: "অর্ডারটি নেওয়া যায়নি। ইন্টারনেট দেখে আবার চাপ দিন।" };
+  }
+}
+
+const RequestInput = z.object({
+  requestId: z.uuid(),
+  bike: z.string().trim().min(2, "বাইকের নাম আর মডেল লিখুন").max(120, "১২০ অক্ষরের মধ্যে লিখুন"),
+  details: z.string().trim().max(500, "৫০০ অক্ষরের মধ্যে লিখুন"),
+  name: Name,
+  phone: Phone,
+});
+
+/** Custom order: the tank is not in the shop, so the customer writes what they need */
+export async function requestTank(raw: unknown): Promise<{ ok: boolean; error?: string; fields?: Record<string, string> }> {
+  const r = RequestInput.safeParse(raw);
+  if (!r.success) return { ok: false, fields: fieldErrors(r.error) };
+  const { name, ...d } = r.data;
+  try {
+    if (!(await allow(`request-ip:${await clientIp()}`, 30, 60)) || !(await allow(`request-phone:${d.phone}`, 6, 60 * 24)))
+      return { ok: false, error: "অল্প সময়ে অনেকবার পাঠানো হয়েছে। একটু পরে চেষ্টা করুন।" };
+    const db = await getDb();
+    await db.insert(schema.customRequests).values({ ...d, customerName: name }).onConflictDoNothing();
+    return { ok: true };
+  } catch (e) {
+    console.error("requestTank", e);
+    return { ok: false, error: "পাঠানো যায়নি। ইন্টারনেট দেখে আবার চাপ দিন।" };
   }
 }
 
@@ -73,7 +105,7 @@ export async function getCartProducts(ids: number[]) {
     }));
 }
 
-export async function findOrder(_: unknown, form: FormData): Promise<{ error?: string; token?: string }> {
+export async function findOrder(_: unknown, form: FormData): Promise<{ error?: string; ok?: boolean }> {
   const phone = normalizePhone(String(form.get("phone") ?? ""));
   const digits = toLatinDigits(String(form.get("code") ?? "")).replace(/\D/g, "").slice(0, 10);
   if (!digits) return { error: "অর্ডার নম্বর লিখুন, যেমন NP1024" };
@@ -85,5 +117,7 @@ export async function findOrder(_: unknown, form: FormData): Promise<{ error?: s
     where: and(eq(schema.orders.code, `NP${digits}`), eq(schema.orders.phone, phone)),
     columns: { token: true },
   });
-  return o ? { token: o.token } : { error: "এই নম্বরে কোনো অর্ডার মেলেনি। অর্ডার নম্বর আর মোবাইল নম্বর মিলিয়ে দেখুন।" };
+  if (!o) return { error: "এই নম্বরে কোনো অর্ডার মেলেনি। অর্ডার নম্বর আর মোবাইল নম্বর মিলিয়ে দেখুন।" };
+  await rememberOrder(o.token);
+  return { ok: true };
 }

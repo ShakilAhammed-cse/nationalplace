@@ -38,7 +38,7 @@ export default async function Home() {
 
       <Catalog products={products} />
 
-      <section className="py-14 md:py-24">
+      <section className="pt-6 pb-14 md:pt-12 md:pb-24">
         <div className="wrap md:grid md:grid-cols-[1fr_1.6fr] md:gap-16">
           <div>
             <h2 className="display text-3xl md:text-5xl">অর্ডার করলে যা হয়</h2>

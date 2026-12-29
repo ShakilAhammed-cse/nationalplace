@@ -6,7 +6,7 @@ import { bn, NEXT_STATUS, STATUSES, chargeFor, releasesStock, type Settings, typ
 export class OrderError extends Error {}
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
-const { orders, orderItems, orderEvents, products } = schema;
+const { orders, orderItems, orderEvents, products, customRequests } = schema;
 
 export type NewOrder = {
   requestId: string;
@@ -89,6 +89,59 @@ function insertOrder(db: Db, input: NewOrder, settings: Settings) {
     );
     await tx.insert(orderEvents).values({ orderId: o.id, text: "ওয়েবসাইট থেকে অর্ডার এসেছে" });
     return o.token;
+  });
+}
+
+/** What analytics may know about a finished order: no customer details */
+export async function saleOf(token: string) {
+  const db = await getDb();
+  const [o] = await db
+    .select({ id: orders.id, code: orders.code, total: orders.total, shipping: orders.deliveryCharge })
+    .from(orders)
+    .where(eq(orders.token, token));
+  const items = await db
+    .select({ id: orderItems.productId, name: orderItems.name, price: orderItems.price, qty: orderItems.qty })
+    .from(orderItems)
+    .where(eq(orderItems.orderId, o.id));
+  return { code: o.code!, total: o.total, shipping: o.shipping, items };
+}
+
+export type RequestOrder = {
+  name: string;
+  color: string;
+  price: number;
+  qty: number;
+  customerName: string;
+  phone: string;
+  district: string;
+  address: string;
+  deliveryCharge: number;
+  advance: number;
+};
+
+/** Turns a custom request into a normal, already confirmed order. It has no product, so no stock moves. */
+export async function orderFromRequest(id: number, v: RequestOrder) {
+  const db = await getDb();
+  return db.transaction(async (tx) => {
+    const [r] = await tx.select().from(customRequests).where(eq(customRequests.id, id)).for("update");
+    if (!r) throw new OrderError("কাস্টম অর্ডারটি পাওয়া যায়নি।");
+    if (r.status !== "new") throw new OrderError("এটা থেকে আগেই অর্ডার বানানো বা বন্ধ করা হয়েছে।");
+    const subtotal = v.price * v.qty;
+    const total = subtotal + v.deliveryCharge;
+    if (v.advance > total) throw new OrderError("আগাম টাকা মোট দামের চেয়ে বেশি হতে পারে না।");
+    const { name, color, price, qty, ...customer } = v;
+    const [o] = await tx
+      .insert(orders)
+      .values({ ...customer, requestId: r.requestId, subtotal, total, status: "confirmed" })
+      .returning({ id: orders.id });
+    await tx.update(orders).set({ code: `NP${1000 + o.id}` }).where(eq(orders.id, o.id));
+    await tx.insert(orderItems).values({ orderId: o.id, name, color: color || "কাস্টম", price, qty });
+    await tx.insert(orderEvents).values({
+      orderId: o.id,
+      text: `কাস্টম অর্ডার থেকে বানানো। কাস্টমার চেয়েছিলেন: ${[r.bike, r.details].filter(Boolean).join(", ")}`,
+    });
+    await tx.update(customRequests).set({ status: "ordered", orderId: o.id }).where(eq(customRequests.id, id));
+    return o.id;
   });
 }
 

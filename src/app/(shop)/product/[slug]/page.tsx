@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ViewItem } from "@/components/gtm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -40,6 +41,7 @@ export default async function ProductPage({ params }: Props) {
 
   return (
     <>
+      <ViewItem item={{ item_id: String(p.id), item_name: p.name, price: p.price, quantity: 1 }} />
       <div className="wrap pt-2 pb-14 md:pt-8 md:pb-20">
         <Link href="/#tanks" className="inline-flex h-11 items-center gap-2 text-soft hover:text-text">
           <ArrowLeft size={18} strokeWidth={1.75} aria-hidden />সব ট্যাঙ্ক
@@ -63,7 +65,7 @@ export default async function ProductPage({ params }: Props) {
               </div>
             </div>
 
-            <BuyBox id={p.id} stock={p.stock} price={p.price} phone={s.phone} />
+            <BuyBox id={p.id} name={p.name} stock={p.stock} price={p.price} phone={s.phone} />
 
             {s.whatsapp && (
               <a href={waLink(s.whatsapp, `${p.name} (${p.color}) নিয়ে জানতে চাই।`)} className="mt-3 inline-flex min-h-11 items-center gap-2 font-medium">

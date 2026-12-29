@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Check, Minus, Phone, Plus, ShoppingCart } from "lucide-react";
 import { bn, taka } from "@/lib/shop";
 import { cart } from "./cart";
+import { track } from "./gtm";
 
 export function Stepper({ qty, max, onChange, name }: { qty: number; max: number; onChange: (n: number) => void; name: string }) {
   const b = "grid size-11 place-items-center disabled:text-faint/50";
@@ -17,7 +18,7 @@ export function Stepper({ qty, max, onChange, name }: { qty: number; max: number
   );
 }
 
-export function BuyBox({ id, stock, price, phone }: { id: number; stock: number; price: number; phone: string }) {
+export function BuyBox({ id, name, stock, price, phone }: { id: number; name: string; stock: number; price: number; phone: string }) {
   const router = useRouter();
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
@@ -46,6 +47,7 @@ export function BuyBox({ id, stock, price, phone }: { id: number; stock: number;
   const add = () => {
     cart.add(id, qty, max);
     setAdded(true);
+    track("add_to_cart", [{ item_id: String(id), item_name: name, price, quantity: qty }]);
   };
   return (
     <>

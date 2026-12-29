@@ -1,18 +1,18 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { refresh, updateTag } from "next/cache";
+import { refresh, revalidatePath, updateTag } from "next/cache";
 import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { authConfigured, checkPassword, endSession, requireAdmin, startSession } from "@/lib/auth";
 import { bookSteadfast, CourierError, steadfastReady, steadfastStatus } from "@/lib/courier";
 import { demoProducts } from "@/lib/demo";
-import { OrderError, setStatus } from "@/lib/orders";
+import { OrderError, orderFromRequest, setStatus } from "@/lib/orders";
 import { allow, clientIp } from "@/lib/rate-limit";
 import { bn, DISTRICTS, isStatus, normalizePhone, type Settings } from "@/lib/shop";
 
-const { orders, orderItems, orderEvents, products, settings } = schema;
+const { orders, orderItems, orderEvents, products, settings, customRequests } = schema;
 export type Result = { ok?: string; error?: string };
 
 const Id = z.number().int().positive();
@@ -92,6 +92,44 @@ export async function editOrder(id: number, _: Result, form: FormData): Promise<
   }
   refresh();
   return { ok: "সেভ হয়েছে" };
+}
+
+/* Custom requests */
+
+const RequestOrderInput = OrderEdit.omit({ discount: true, adminNote: true }).extend({
+  name: z.string().trim().min(3, "ট্যাঙ্কের নাম লিখুন").max(120),
+  color: z.string().trim().max(40),
+  price: z.coerce.number({ error: "দাম লিখুন" }).int().min(1, "দাম লিখুন").max(1_000_000),
+  qty: z.coerce.number({ error: "কয়টি লিখুন" }).int().min(1, "কয়টি লিখুন").max(100),
+});
+
+export async function makeOrder(id: number, _: Result, form: FormData): Promise<Result> {
+  await requireAdmin();
+  const r = RequestOrderInput.safeParse(Object.fromEntries(form));
+  if (!r.success) return { error: r.error.issues[0].message };
+  const phone = normalizePhone(r.data.phone);
+  if (!phone) return { error: "মোবাইল নম্বর ঠিক নেই" };
+  let orderId: number;
+  try {
+    orderId = await orderFromRequest(Id.parse(id), { ...r.data, phone });
+  } catch (e) {
+    return explain(e);
+  }
+  // The count in the menu lives in the layout, which a redirect alone does not redraw
+  revalidatePath("/admin", "layout");
+  redirect(`/admin/orders/${orderId}`);
+}
+
+/** Closes a request that goes nowhere, or opens it again */
+export async function closeRequest(id: number, close: boolean): Promise<Result> {
+  await requireAdmin();
+  const db = await getDb();
+  await db
+    .update(customRequests)
+    .set({ status: close ? "closed" : "new" })
+    .where(and(eq(customRequests.id, Id.parse(id)), eq(customRequests.status, close ? "new" : "closed")));
+  refresh();
+  return {};
 }
 
 /* Courier */

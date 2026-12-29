@@ -8,6 +8,8 @@ import { getCartProducts, placeOrder } from "@/app/(shop)/actions";
 import { bn, DISTRICTS, chargeFor, taka } from "@/lib/shop";
 import { cart, useCart, useReady } from "./cart";
 import { Stepper } from "./buy-box";
+import { track } from "./gtm";
+import { newId } from "./submit";
 
 type Item = Awaited<ReturnType<typeof getCartProducts>>[number];
 type Rates = { homeDistrict: string; insideCharge: number; outsideCharge: number };
@@ -57,6 +59,19 @@ export function CheckoutForm({ rates }: { rates: Rates }) {
     } catch {}
   }, [hasForm]);
 
+  const begun = useRef(false);
+  const counted = useRef(false);
+  useEffect(() => {
+    if (!hasForm || begun.current) return;
+    const inCart = lines.flatMap((l) => {
+      const p = items?.find((i) => i.id === l.id);
+      return p ? [{ item_id: String(p.id), item_name: p.name, price: p.price, quantity: l.qty }] : [];
+    });
+    if (!inCart.length) return;
+    begun.current = true;
+    track("begin_checkout", inCart);
+  }, [hasForm, lines, items]);
+
   if (done) return <p className="mt-6 text-lg">অর্ডার হয়ে গেছে, পেজ খুলছে…</p>;
 
   if (loadFailed && !items)
@@ -101,12 +116,21 @@ export function CheckoutForm({ rates }: { rates: Rates }) {
           items: rows.map(({ id, qty }) => ({ id, qty })),
         });
         if (r.ok) {
+          // A fast double tap gets two answers for the same order
+          if (counted.current) return;
+          counted.current = true;
           try {
             localStorage.setItem(CONTACT, JSON.stringify(v));
           } catch {}
           setDone(true);
           cart.clear();
-          router.replace(`/order/${r.token}?new=1`);
+          // Here and not on the order page, so a refresh there never counts the sale again
+          track(
+            "purchase",
+            r.sale.items.map((i) => ({ item_id: String(i.id), item_name: i.name, price: i.price, quantity: i.qty })),
+            { transaction_id: r.sale.code, value: r.sale.total, shipping: r.sale.shipping },
+          );
+          router.replace("/order?new=1");
           return;
         }
         setErrors(r.fields ?? {});
@@ -217,13 +241,4 @@ function Totals({ subtotal, charge }: { subtotal: number; charge: number | null 
       <div className="flex justify-between text-xl font-semibold"><dt>মোট</dt><dd>{taka(subtotal + (charge ?? 0))}</dd></div>
     </>
   );
-}
-
-/** crypto.randomUUID needs https; this also works on http://192.168.x.x while testing on a phone */
-function newId() {
-  const b = crypto.getRandomValues(new Uint8Array(16));
-  b[6] = (b[6] & 0x0f) | 0x40;
-  b[8] = (b[8] & 0x3f) | 0x80;
-  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }

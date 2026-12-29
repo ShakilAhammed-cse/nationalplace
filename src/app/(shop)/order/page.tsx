@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { Gauge } from "@/components/ui";
 import { getSettings } from "@/lib/data";
+import { rememberedOrder } from "@/lib/order-cookie";
 import { bn, STATUSES, dateTime, taka, type Status } from "@/lib/shop";
 
 export const metadata: Metadata = { title: "আপনার অর্ডার", robots: { index: false } };
@@ -18,12 +19,12 @@ const VIEW: Record<Status, { level: number; title: string; text: string }> = {
   cancelled: { level: 0, title: "অর্ডারটি বাতিল হয়েছে", text: "ভুল হয়ে থাকলে আমাদের ফোন করুন।" },
 };
 
-export default async function OrderPage({ params, searchParams }: PageProps<"/order/[token]">) {
-  const { token } = await params;
-  if (!z.uuid().safeParse(token).success) notFound();
+export default async function OrderPage({ searchParams }: PageProps<"/order">) {
+  const token = await rememberedOrder();
+  if (!token || !z.uuid().safeParse(token).success) redirect("/track");
   const db = await getDb();
   const o = await db.query.orders.findFirst({ where: eq(schema.orders.token, token) });
-  if (!o) notFound();
+  if (!o) redirect("/track");
   const [items, s, sp] = await Promise.all([
     db.select().from(schema.orderItems).where(eq(schema.orderItems.orderId, o.id)),
     getSettings(),

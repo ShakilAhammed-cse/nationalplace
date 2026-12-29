@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { GoogleTagManager } from "@next/third-parties/google";
 import { CartButton, TabBar } from "@/components/chrome";
 import { WhatsAppIcon } from "@/components/ui";
 import { getSettings } from "@/lib/data";
@@ -11,6 +12,8 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
   const s = await getSettings();
   return (
     <div className="flex min-h-dvh flex-col">
+      {/* Live shop only: admin pages, previews and local test orders stay out of the statistics */}
+      {process.env.VERCEL_ENV === "production" && <GoogleTagManager gtmId="GTM-M7SMTBJ6" />}
       <a href="#main" className="sr-only z-50 bg-white p-3 focus:not-sr-only focus:fixed">
         মূল অংশে যান
       </a>
@@ -26,6 +29,7 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
           </Link>
           <nav aria-label="প্রধান মেনু" className="hidden items-center gap-6 text-base md:flex">
             <Link href="/#tanks" className="py-2 text-white/80 transition-colors hover:text-white">সব ট্যাঙ্ক</Link>
+            <Link href="/custom" className="py-2 text-white/80 transition-colors hover:text-white">কাস্টম অর্ডার</Link>
             <Link href="/track" className="py-2 text-white/80 transition-colors hover:text-white">অর্ডার ট্র্যাক</Link>
           </nav>
           {s.phone && (
@@ -65,6 +69,7 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
           <div>
             <h2 className="text-lg font-semibold">সাহায্য</h2>
             <ul className="mt-2 text-white/75">
+              <li><Link href="/custom" className="inline-flex min-h-11 items-center hover:text-white">কাস্টম অর্ডার</Link></li>
               <li><Link href="/track" className="inline-flex min-h-11 items-center hover:text-white">অর্ডার ট্র্যাক করুন</Link></li>
               <li><Link href="/policy" className="inline-flex min-h-11 items-center hover:text-white">ডেলিভারি, ফেরত ও গোপনীয়তা</Link></li>
             </ul>

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { and, count, desc, eq, gte, ilike, inArray, or, sql } from "drizzle-orm";
-import { Search } from "lucide-react";
+import { ArrowRight, Search } from "lucide-react";
 import { getDb, schema } from "@/db";
 import { OrderList } from "@/components/admin/order-list";
 import { requireAdmin } from "@/lib/auth";
@@ -27,11 +27,12 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin">) 
   const live = sql`${o.status} not in ('cancelled', 'returned')`;
 
   const db = await getDb();
-  const [counts, [day], rows, [{ n }]] = await Promise.all([
+  const [counts, [day], rows, [{ n }], requests] = await Promise.all([
     db.select({ status: o.status, n: count() }).from(o).groupBy(o.status),
     db.select({ n: count(), sum: sql<number>`coalesce(sum(${o.total}), 0)::int` }).from(o).where(and(gte(o.createdAt, today), live)),
     db.select().from(o).where(where).orderBy(desc(o.id)).limit(PER).offset((page - 1) * PER),
     db.select({ n: count() }).from(o).where(where),
+    db.$count(schema.customRequests, eq(schema.customRequests.status, "new")),
   ]);
   const items = rows.length
     ? await db.select().from(schema.orderItems).where(inArray(schema.orderItems.orderId, rows.map((r) => r.id)))
@@ -53,6 +54,11 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin">) 
         <h1 className="text-2xl font-semibold">অর্ডার</h1>
         <p className="num text-soft">আজ {bn(day.n)}টি অর্ডার, {taka(day.sum)}</p>
       </div>
+      {requests > 0 && (
+        <Link href="/admin/requests" className="mt-4 flex min-h-12 items-center justify-between gap-3 rounded-xl border border-red bg-white px-4 py-2 font-medium">
+          {bn(requests)}টি নতুন কাস্টম অর্ডার এসেছে<ArrowRight size={18} strokeWidth={1.75} className="shrink-0 text-red" aria-hidden />
+        </Link>
+      )}
       <nav aria-label="অবস্থা দিয়ে বাছুন" className="no-bar -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
         {tabs.map(([k, label, c]) => (
           <Link key={label} href={link({ status: k, page: undefined })} aria-current={status === k ? "page" : undefined} className={`flex h-11 shrink-0 items-center gap-2 rounded-lg border px-4 font-medium ${status === k ? "border-ink bg-ink text-white" : "border-line bg-white hover:border-ink"}`}>

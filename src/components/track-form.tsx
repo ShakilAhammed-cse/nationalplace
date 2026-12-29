@@ -9,7 +9,7 @@ export function TrackForm() {
   const router = useRouter();
   const [state, action, busy] = useActionState(findOrder, {});
   useEffect(() => {
-    if (state.token) router.push(`/order/${state.token}`);
+    if (state.ok) router.push("/order");
   }, [state, router]);
   return (
     <form onSubmit={submitTo(action)} className="mt-6 space-y-4">

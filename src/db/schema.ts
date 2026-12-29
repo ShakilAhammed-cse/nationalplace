@@ -106,6 +106,24 @@ export const orderEvents = pgTable(
   (t) => [index("order_events_order_idx").on(t.orderId)],
 );
 
+/** A customer did not find their tank and wrote down what they need */
+export const customRequests = pgTable(
+  "custom_requests",
+  {
+    id: serial().primaryKey(),
+    /** One per form, so a double tap makes one request. The order made from it reuses this id. */
+    requestId: uuid("request_id").notNull().unique(),
+    bike: text().notNull(),
+    details: text().notNull().default(""),
+    customerName: text("customer_name").notNull(),
+    phone: text().notNull(),
+    status: text().$type<"new" | "ordered" | "closed">().notNull().default("new"),
+    orderId: integer("order_id").references(() => orders.id, { onDelete: "set null" }),
+    createdAt: at("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("custom_requests_status_idx").on(t.status, t.id)],
+);
+
 export const settings = pgTable("settings", {
   key: text().primaryKey(),
   value: jsonb().$type<unknown>().notNull(),
@@ -120,4 +138,5 @@ export const rateLimits = pgTable("rate_limits", {
 export type Product = typeof products.$inferSelect;
 export type Order = typeof orders.$inferSelect;
 export type OrderItem = typeof orderItems.$inferSelect;
+export type CustomRequest = typeof customRequests.$inferSelect;
 export type OrderEvent = typeof orderEvents.$inferSelect;

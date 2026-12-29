@@ -23,15 +23,18 @@ type Row = {
   items: { id: number; text: string; qty: number; image: string | null }[];
 };
 
-export function OrderList({ orders, steadfast, showSync }: { orders: Row[]; steadfast: boolean; showSync: boolean }) {
+/** New orders show up without reloading by hand */
+export function useAutoRefresh() {
   const router = useRouter();
-  const [picked, setPicked] = useState<number[]>([]);
-
-  // New orders show up without reloading by hand
   useEffect(() => {
     const t = setInterval(() => document.visibilityState === "visible" && router.refresh(), 45_000);
     return () => clearInterval(t);
   }, [router]);
+}
+
+export function OrderList({ orders, steadfast, showSync }: { orders: Row[]; steadfast: boolean; showSync: boolean }) {
+  const [picked, setPicked] = useState<number[]>([]);
+  useAutoRefresh();
 
   const chosen = orders.filter((o) => picked.includes(o.id));
   const pending = chosen.filter((o) => o.status === "pending").map((o) => o.id);

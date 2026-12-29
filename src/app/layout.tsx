@@ -52,6 +52,8 @@ export const metadata: Metadata = {
   metadataBase: new URL(site),
   title: { default: title, template: "%s | National Palace" },
   description,
+  // Proves to Google Search Console that the site is ours
+  verification: { google: "taAub3MGXf8huWlgEoYcBaXsnj-SRBAEEfuqsvH0ivU" },
   openGraph: {
     title,
     description,
